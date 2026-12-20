@@ -1,0 +1,23 @@
+# Nextflow
+.nextflow*
+work/
+
+# Results
+results/
+
+# Raw proteomics data
+data/raw/*
+!data/raw/.gitkeep
+
+# Reference databases
+data/reference/*
+!data/reference/.gitkeep
+
+# Temporary files
+*.log
+*.tmp
+.DS_Store
+
+# Python
+__pycache__/
+*.pyc
