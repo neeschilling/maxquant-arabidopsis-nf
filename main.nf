@@ -8,7 +8,8 @@ params {
 
     // Input parameters
     samplesheet: Path = "${launchDir}/assets/test_samplesheet.csv"
-    reference_petides: Path = "${launchDir}/data/reference/TAIR10_pep_20101214.fasta"
+    reference_peptides: Path = "${launchDir}/data/reference/TAIR10_pep_20101214.fasta"
+    mqpar_template: Path = "${launchDir}/data/reference/mqpar_template.xml"
 
 
     // Maxquant
@@ -18,7 +19,8 @@ params {
     
 }
 
-include { maxquant_test } from "./modules/maxquant_test" 
+include { MAXQUANT_LFQ as maxquant } from "./modules/maxquant" 
+include { GENERATE_MQPAR as mqpar } from './modules/mqpar'
 
 // Running a workflow with the defined processes here.  
 workflow {
@@ -44,13 +46,44 @@ workflow {
         .fromPath( params.samplesheet, checkIfExists: true )
         .splitCsv(header:true)
         .map{ row -> 
-            def raw_file = file(row.raw_file, checkIfExists: true)
-            tuple( row.sample, raw_file ) 
+            tuple(
+                row.sample,
+                file(row.raw_file, checkIfExists: true)
+            )
         }
 
-    samples_ch.view { sample, raw_file ->
-    "Preparing sample: ${sample} | RAW file: ${raw_file}"
+    
+
+
+    all_samples_ch = samples_ch.toList()
+
+    mqpar_input_ch = all_samples_ch.map { entries ->
+
+    def experiments = entries.collect { sample -> sample[0] }
+    def raw_files = entries.collect { sample -> sample[1] }
+
+        tuple(
+            [id: 'arabidopsis_experiment'],
+            file(params.mqpar_template, checkIfExists: true),
+            file(params.reference_peptides, checkIfExists: true),
+            raw_files,
+            experiments
+        )
+    }
+
+// Generate XML and stage all required input files
+mqpar(mqpar_input_ch)
+
+mqpar_input_ch.view { meta, template, fasta, raw_files, experiments ->
+    """
+    META: ${meta}
+    TEMPLATE: ${template}
+    FASTA: ${fasta}
+    RAW FILES: ${raw_files}
+    EXPERIMENTS: ${experiments}
+    RAW FILE TYPES: ${raw_files.collect { it.getClass().getName() }}
+    """.stripIndent()
 }
 
-    maxquant_test(samples_ch)
+maxquant(mqpar.out.prepared)
 }
